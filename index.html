@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>목표 도달 확률</title>
+<meta name="theme-color" content="#0E0F16">
+<meta name="description" content="블록 부트스트랩 몬테카를로로 목표 시점의 목표 금액 도달 확률을 계산합니다.">
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="icon" href="./icons/icon-192.png">
+<link rel="apple-touch-icon" href="./icons/icon-192.png">
+<link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+<div id="boot" class="boot">데이터 읽는 중</div>
+
+<main id="app" hidden>
+
+  <header class="head">
+    <div class="eyebrow">목표 도달 확률</div>
+    <div class="stamp" id="stamp"></div>
+  </header>
+
+  <div id="sampleWarn" class="banner" hidden>
+    샘플 데이터입니다. 실제 시장 데이터가 아니므로 이 숫자는 아무 의미가 없습니다.
+    <code>build_data.py</code>를 실행해 <code>data/returns.json</code>을 만드세요.
+  </div>
+
+  <!-- 결과 -->
+  <section class="result">
+    <div class="prob"><span id="prob">—</span><i>%</i></div>
+    <p class="probline" id="probline">입력을 채우면 계산합니다.</p>
+
+    <!-- 분포: 목표선 왼쪽이 미달, 오른쪽이 달성. 확률은 오른쪽 면적이다. -->
+    <div class="dist" id="dist">
+      <div class="bars" id="bars"></div>
+      <div class="target" id="targetLine"><span id="targetLabel"></span></div>
+    </div>
+    <div class="axis"><span id="axLo"></span><span id="axHi"></span></div>
+  </section>
+
+  <!-- 경로 -->
+  <section class="block">
+    <h2>경로</h2>
+    <canvas id="fan" height="360"></canvas>
+    <p class="note" id="fanNote"></p>
+  </section>
+
+  <!-- 역산 -->
+  <section class="block">
+    <h2>목표 확률을 만드는 월 적립액</h2>
+    <table class="need"><tbody id="needBody"></tbody></table>
+    <p class="note">확률이 낮게 나왔을 때 목표 금액이나 시점을 건드리면 시뮬이 결정 도구가 아니라 숫자 맞추기가 됩니다. 목표는 고정하고 이 표를 보세요.</p>
+  </section>
+
+  <!-- 입력 -->
+  <section class="block">
+    <h2>입력</h2>
+
+    <div class="row">
+      <label for="currency">기준 통화</label>
+      <select id="currency"><option value="KRW">원화 (만원 단위)</option><option value="USD">달러</option></select>
+    </div>
+
+    <table class="assets"><thead><tr><th>종목</th><th>현재 평가액</th><th>적립 비중</th></tr></thead>
+      <tbody id="assetBody"></tbody></table>
+
+    <div class="row"><label for="monthly">월 적립액</label><input id="monthly" type="text" inputmode="numeric"></div>
+    <div class="row"><label for="target">목표 금액</label><input id="target" type="text" inputmode="numeric"></div>
+    <div class="row"><label for="months">목표 시점</label><input id="months" type="text" inputmode="numeric"><span class="suffix">개월 뒤</span></div>
+    <p class="note" id="whenNote"></p>
+
+    <details class="adv">
+      <summary>시뮬 설정</summary>
+
+      <div class="row"><label for="block">블록 길이</label>
+        <select id="block">
+          <option value="5">5거래일</option><option value="10">10거래일</option>
+          <option value="21" selected>21거래일 (한 달)</option>
+          <option value="42">42거래일</option><option value="63">63거래일 (한 분기)</option>
+        </select></div>
+      <p class="note">과거 수익률을 이 길이의 토막으로 잘라 복원추출합니다. 길수록 폭락 국면이 통째로 실립니다.</p>
+
+      <div class="row"><label for="paths">경로 수</label>
+        <select id="paths"><option value="5000">5,000</option><option value="20000" selected>20,000</option><option value="50000">50,000</option></select></div>
+
+      <div class="row"><label for="useFx">환율 반영</label><input id="useFx" type="checkbox" checked></div>
+
+      <div class="row"><label for="assetAdj">주식 기대수익률 차감</label>
+        <input id="assetAdj" type="range" min="-5" max="15" step="0.5" value="0"><output id="assetAdjOut">0%p</output></div>
+      <div class="row"><label for="fxAdj">환율 절하율 차감</label>
+        <input id="fxAdj" type="range" min="-5" max="5" step="0.5" value="0"><output id="fxAdjOut">0%p</output></div>
+      <p class="note">과거에서 상속된 드리프트를 연율 기준으로 깎습니다. 변동성과 꼬리 모양은 그대로 둡니다.</p>
+    </details>
+
+    <button id="run" class="run">다시 계산</button>
+  </section>
+
+  <!-- 가정 -->
+  <section class="block">
+    <h2>이 시뮬이 가정한 것</h2>
+    <table class="assume"><thead><tr><th>　</th><th>연 수익률</th><th>연 변동성</th><th>최악의 하루</th></tr></thead>
+      <tbody id="assumeBody"></tbody></table>
+    <p class="warn" id="seWarn"></p>
+    <p class="note" id="dataNote"></p>
+  </section>
+
+  <footer class="foot">
+    부트스트랩은 과거의 평균 수익률을 미래에 그대로 복사합니다. 과거에 없던 종류의 사건은 이 시뮬에 절대 나타나지 않습니다.
+  </footer>
+</main>
+
+<script src="./app.js"></script>
+</body>
+</html>
